@@ -151,6 +151,7 @@ class GStorage {
     if (installTime.isEmpty) {
       setInstallTime(DateTime.now().millisecondsSinceEpoch.toString());
       await regenerateParams();
+      applyFreshInstallDefaults(settings, windows: Platform.isWindows);
     }
     await migrateProtocolParams();
 
@@ -159,6 +160,19 @@ class GStorage {
     GlobalData().username = username;
     GlobalData().token = token;
     await AccountStore().initialize();
+  }
+
+  /// Defaults that differ only for a brand-new install. Existing installs keep
+  /// their behaviour even when they never saved the preference.
+  @visibleForTesting
+  static void applyFreshInstallDefaults(Box<dynamic> box,
+      {required bool windows}) {
+    // Windows renders with Skia for a fast launch (windows/runner/main.cpp),
+    // where glass is only the plain frosted fallback. New Windows installs
+    // start without it; the user can turn it on in onboarding or settings.
+    if (windows && !box.containsKey(SettingsBoxKey.liquidGlass)) {
+      box.put(SettingsBoxKey.liquidGlass, false);
+    }
   }
 
   static void regAdapter() {
@@ -370,6 +384,33 @@ class GStorage {
     settings.put(SettingsBoxKey.showEmoji, value);
   }
 
+  static bool get foldCoinReplies {
+    return settings.get(SettingsBoxKey.foldCoinReplies, defaultValue: false);
+  }
+
+  static bool get foldLongFeeds {
+    return settings.get(SettingsBoxKey.foldLongFeeds, defaultValue: false);
+  }
+
+  /// Last sort chosen on a topic page, by enum name (#56).
+  static String get topicSortType {
+    return settings.get(SettingsBoxKey.topicSortType, defaultValue: '');
+  }
+
+  static void setTopicSortType(String value) {
+    settings.put(SettingsBoxKey.topicSortType, value);
+  }
+
+  static bool get autoLoadHomeFeed {
+    return settings.get(SettingsBoxKey.autoLoadHomeFeed, defaultValue: true);
+  }
+
+  /// Read by shared list widgets that also run without storage in tests.
+  static bool get reducePrerender {
+    if (!Hive.isBoxOpen('settings')) return false;
+    return settings.get(SettingsBoxKey.reducePrerender, defaultValue: false);
+  }
+
   static bool get checkUpdate {
     return settings.get(SettingsBoxKey.checkUpdate, defaultValue: true);
   }
@@ -557,17 +598,26 @@ class SettingsBoxKey {
       fontScale = 'fontScale',
       readingMode = 'readingMode',
       hideHomePublishButton = 'hideHomePublishButton',
+      desktopWindowSize = 'desktopWindowSize',
+      desktopWindowMaximized = 'desktopWindowMaximized',
       floatingNavigation = 'floatingNavigation',
       liquidGlass = 'liquidGlass',
       liquidGlassLevel = 'liquidGlassLevel',
       followType = 'followType',
       imageQuality = 'imageQuality',
       mediaAutoLoad = MediaAutoLoadMode.storageKey,
+      disableHdr = 'disableHdr',
       imageDim = 'imageDim',
       openInBrowser = 'openInBrowser',
       showSquare = 'showSquare',
       recordHistory = 'recordHistory',
       showEmoji = 'showEmoji',
+      foldCoinReplies = 'foldCoinReplies',
+      foldLongFeeds = 'foldLongFeeds',
+      topicSortType = 'topicSortType',
+      ignoredAppUpdates = 'ignoredAppUpdates',
+      autoLoadHomeFeed = 'autoLoadHomeFeed',
+      reducePrerender = 'reducePrerender',
       checkUpdate = 'checkUpdate',
       checkCount = 'checkCount',
       installTime = 'installTime',

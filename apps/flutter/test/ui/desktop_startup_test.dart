@@ -47,4 +47,46 @@ void main() {
       expect(bounds.width / bounds.height, closeTo(16 / 9, .01));
     });
   }
+
+  test('remembered size is reused, centered and shrunk to the work area', () {
+    const workArea = Rect.fromLTWH(0, 0, 1920, 1040);
+    final portrait =
+        desktopStartupBounds(workArea, saved: const Size(600, 900));
+    expect(portrait.size, const Size(600, 900));
+    expect(portrait.center, workArea.center);
+    final huge = desktopStartupBounds(const Rect.fromLTWH(0, 0, 1366, 728),
+        saved: const Size(3000, 2000));
+    expect(huge.width, 1366 - 32);
+    expect(huge.height, 728 - 32);
+  });
+
+  test('unusable remembered size falls back to the default', () {
+    const workArea = Rect.fromLTWH(0, 0, 1920, 1040);
+    final fallback = desktopStartupBounds(workArea);
+    for (final saved in [const Size(10, 900), const Size(double.nan, 600)]) {
+      expect(desktopStartupBounds(workArea, saved: saved), fallback);
+    }
+    expect(decodeDesktopWindowSize([600, 900]), const Size(600, 900));
+    expect(decodeDesktopWindowSize([600.5, 900.0]), const Size(600.5, 900));
+    for (final bad in [
+      null,
+      'x',
+      [1],
+      [1, 'a'],
+      {'w': 1}
+    ]) {
+      expect(decodeDesktopWindowSize(bad), isNull);
+    }
+  });
+
+  test('the Windows runner reads size, maximized state and background', () {
+    expect(
+        encodeNativeWindowState(
+            const Size(1280.4, 719.6), false, const Color(0xff141218)),
+        '1280 720 0 141218\n');
+    expect(encodeNativeWindowState(null, true, const Color(0x80fef7ff)),
+        '0 0 1 fef7ff\n');
+    expect(encodeNativeWindowState(const Size(900, 600), false, null),
+        '900 600 0\n');
+  });
 }

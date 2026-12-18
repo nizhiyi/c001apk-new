@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 
 import '../../components/cards/icon_mini_scroll_card.dart' show miniCardItem;
+import '../../components/collapsible_height.dart';
 import '../../components/html_text.dart';
 import '../../components/markdown_body.dart';
 import '../../components/icon_text.dart';
@@ -10,6 +11,7 @@ import '../../components/imageview.dart';
 import '../../components/like_button.dart';
 import '../../components/no_splash_factory.dart';
 import '../feed_navigation.dart';
+import '../reading_presentation.dart';
 import '../content_filter_gate.dart';
 import '../content_filter_text.dart';
 import '../../logic/content_filter/content_filter_projection.dart';
@@ -53,6 +55,7 @@ class FeedCard extends StatelessWidget {
 
   Widget _buildVisible(BuildContext context) {
     final compact = !isFeedContent && FeedNavigation.compactOf(context);
+    if (compact) return _compactRow(context);
     return Material(
       shape:
           !isFeedContent && FeedNavigation.selectedOf(context) == '${data.id}'
@@ -79,7 +82,6 @@ class FeedCard extends StatelessWidget {
         child: Padding(
           padding: EdgeInsets.only(bottom: isFeedContent ? 12 : 10),
           child: Column(
-            mainAxisSize: compact ? MainAxisSize.min : MainAxisSize.max,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               header(
@@ -94,24 +96,21 @@ class FeedCard extends StatelessWidget {
                   }
                 },
               ),
-              if (compact)
-                _summary(context)
-              else ...[
-                ..._message(),
-                if (!data.picArr.isNullOrEmpty) _image(),
-                if (!data.forwardSourceType.isNullOrEmpty)
-                  _forwardSourceFeed(context),
-                if (!data.extraUrl.isNullOrEmpty) _extraUrl(context),
-                if (!data.replyRows.isNullOrEmpty) _hotReply(context),
-              ],
+              ..._message(context),
+              if (!data.picArr.isNullOrEmpty) _image(),
+              if (!data.forwardSourceType.isNullOrEmpty)
+                _forwardSourceFeed(context),
+              if (!data.extraUrl.isNullOrEmpty) _extraUrl(context),
+              if (!data.replyRows.isNullOrEmpty) _hotReply(context),
               bottomInfo(
-                  context, data, isFeedContent, () => _onViewFeed(context), () {
+                  context, data, isFeedContent, () => _onViewFeed(context),
+                  showCounts:
+                      !(isFeedContent && ReadingPresentation.of(context)), () {
                 if (onLike != null) {
                   onLike!(data.id, data.userAction?.like);
                 }
               }),
-              if (!compact &&
-                  (data.targetRow != null || !data.relationRows.isNullOrEmpty))
+              if ((data.targetRow != null || !data.relationRows.isNullOrEmpty))
                 _rows(context),
             ],
           ),
@@ -120,53 +119,82 @@ class FeedCard extends StatelessWidget {
     );
   }
 
-  Widget _summary(BuildContext context) {
+  /// "继续浏览" rows beside a wide reading pane: one or two lines of text,
+  /// author and time, and at most one thumbnail. Tapping opens the detail.
+  Widget _compactRow(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final selected = FeedNavigation.selectedOf(context) == '${data.id}';
     final pictures = data.picArr ?? <String>[];
-    final media = mediaGalleryArguments(pictures,
-        mediaItems: mediaForDatum(data),
-        contentId: data.id?.toString())['mediaItems'] as List<FeedMedia>;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(10, 8, 10, 0),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        if (!data.messageTitle.isNullOrEmpty)
-          Text(Utils.parseHtmlString(data.messageTitle!),
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontWeight: FontWeight.w600)),
-        ContentFilterText(
-            key: ValueKey('feed-summary:${data.id}'),
-            source: data.message ?? '',
-            builder: (message) => Text(
-                Utils.parseHtmlString(MarkdownContent.parse(message).preview),
-                maxLines: 4,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontSize: 14, height: 1.5))),
-        if (pictures.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: SizedBox(
-                height: 72,
-                child: Row(children: [
-                  for (var i = 0; i < pictures.length && i < 3; i++) ...[
-                    if (i > 0) const SizedBox(width: 4),
-                    Expanded(
-                        child: GestureDetector(
-                      onTap: () => Get.toNamed('/imageview',
-                          arguments: mediaGalleryArguments(pictures,
-                              mediaItems: media,
-                              contentId: data.id?.toString(),
-                              initialPage: i)),
-                      child: ClipRRect(
-                          borderRadius: BorderRadius.circular(8),
-                          child: mediaThumbnail(media[i],
-                              width: double.infinity,
-                              height: 72,
-                              fit: BoxFit.cover)),
-                    )),
+    final media = pictures.isEmpty
+        ? const <FeedMedia>[]
+        : mediaGalleryArguments(pictures,
+            mediaItems: mediaForDatum(data),
+            contentId: data.id?.toString())['mediaItems'] as List<FeedMedia>;
+    final title = data.messageTitle.isNullOrEmpty
+        ? null
+        : Utils.parseHtmlString(data.messageTitle!);
+    final meta = [
+      data.userInfo?.username ?? data.username ?? '',
+      DateUtil.fromToday(data.dateline),
+    ].where((part) => part.isNotEmpty).join(' · ');
+    return Material(
+      key: ValueKey('feed-compact:${data.id}'),
+      color: selected ? colors.secondaryContainer : colors.onInverseSurface,
+      borderRadius: const BorderRadius.all(Radius.circular(16)),
+      child: InkWell(
+        borderRadius: const BorderRadius.all(Radius.circular(16)),
+        onTap: () => _onViewFeed(context),
+        onLongPress: () => Get.toNamed('/copy',
+            parameters: {'text': ContentFilterProjection.displayMessage(data)}),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (title != null)
+                      Text(title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                              fontWeight: FontWeight.w600, height: 1.4))
+                    else
+                      ContentFilterText(
+                          key: ValueKey('feed-summary:${data.id}'),
+                          source: data.message ?? '',
+                          builder: (message) => Text(
+                              Utils.parseHtmlString(
+                                  MarkdownContent.parse(message).preview),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(height: 1.4))),
+                    if (meta.isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      Text(meta,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall
+                              ?.copyWith(color: colors.outline)),
+                    ],
                   ],
-                ])),
+                ),
+              ),
+              if (media.isNotEmpty) ...[
+                const SizedBox(width: 10),
+                ClipRRect(
+                    borderRadius: BorderRadius.circular(10),
+                    child: mediaThumbnail(media.first,
+                        width: 56, height: 56, fit: BoxFit.cover)),
+              ],
+            ],
           ),
-      ]),
+        ),
+      ),
     );
   }
 
@@ -439,7 +467,8 @@ class FeedCard extends StatelessWidget {
     );
   }
 
-  List<Widget> _message() {
+  List<Widget> _message(BuildContext context) {
+    final reading = isFeedContent && ReadingPresentation.of(context);
     return [
       if (!data.messageTitle.isNullOrEmpty)
         Padding(
@@ -450,7 +479,7 @@ class FeedCard extends StatelessWidget {
           ),
           child: htmlText(
             data.messageTitle.orEmpty,
-            fontSize: 16,
+            fontSize: reading ? 28 : 16,
             isBold: true,
             picArr: data.picArr,
             mediaItems: mediaForDatum(data),
@@ -463,20 +492,35 @@ class FeedCard extends StatelessWidget {
           top: 5,
           right: isFeedContent ? 16 : 10,
         ),
-        child: ContentFilterText(
-            key: ValueKey('feed-message:${data.id}'),
-            source: data.message.orEmpty,
-            builder: (message) => FeedText(
-                  message,
-                  fontSize: 16,
-                  preview: !isFeedContent,
-                  forcePlain: forcePlain,
-                  picArr: data.picArr,
-                  mediaItems: mediaForDatum(data),
-                  contentId: data.id?.toString(),
-                )),
+        child: _foldWhenLong(
+            context,
+            ContentFilterText(
+                key: ValueKey('feed-message:${data.id}'),
+                source: data.message.orEmpty,
+                builder: (message) => FeedText(
+                      message,
+                      fontSize: reading ? 18 : 16,
+                      lineHeight: reading ? 1.7 : 1.5,
+                      preview: !isFeedContent,
+                      forcePlain: forcePlain,
+                      picArr: data.picArr,
+                      mediaItems: mediaForDatum(data),
+                      contentId: data.id?.toString(),
+                    ))),
       )
     ];
+  }
+
+  /// List cards can clamp bodies over about twelve lines to eight (#46, #49).
+  Widget _foldWhenLong(BuildContext context, Widget child) {
+    if (isFeedContent || !GStorage.foldLongFeeds) return child;
+    final line = MediaQuery.textScalerOf(context).scale(16) * 1.5;
+    return CollapsibleHeight(
+      key: ValueKey('feed-fold:${data.id}'),
+      maxHeight: line * 8,
+      foldAbove: line * 12,
+      child: child,
+    );
   }
 }
 
@@ -621,6 +665,7 @@ Widget bottomInfo(
   Function()? onViewFeed,
   Function()? onLike, {
   bool isFeedArticle = false,
+  bool showCounts = true,
 }) {
   return Padding(
     padding: EdgeInsets.only(
@@ -645,7 +690,7 @@ Widget bottomInfo(
                 ),
           ),
         ),
-        if (data.replynum != null)
+        if (showCounts && data.replynum != null)
           LikeButton(
             value: data.replynum,
             icon: Icons.message_outlined,
@@ -654,7 +699,7 @@ Widget bottomInfo(
             //   SmartDialog.showToast('${data.replynum}');
             // },
           ),
-        if (data.likenum != null)
+        if (showCounts && data.likenum != null)
           LikeButton(
             value: data.likenum,
             icon: data.userAction?.like == 1

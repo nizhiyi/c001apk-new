@@ -6,6 +6,8 @@ import 'package:get/get.dart';
 import '../components/footer.dart';
 import 'adaptive_card_list.dart';
 import 'content_filter_gate.dart';
+import 'expressive_list_section.dart';
+import 'feed_navigation.dart';
 import '../components/item_card.dart';
 import '../logic/model/feed/datum.dart';
 import '../logic/state/loading_state.dart';
@@ -109,11 +111,11 @@ Widget buildBody(
                 : const BouncingScrollPhysics(),
           ),
           padding: EdgeInsets.only(
-              left: isReply2Reply ? 0 : 10,
+              left: isReply2Reply ? 12 : 10,
               top: isReply2Reply
-                  ? 0
+                  ? 4
                   : 10 + MediaQuery.paddingOf(context ?? Get.context!).top,
-              right: isReply2Reply ? 0 : 10,
+              right: isReply2Reply ? 12 : 10,
               bottom: (isReply2Reply ? 0 : 10) +
                   MediaQuery.paddingOf(context ?? Get.context!).bottom),
           itemCount: dataList.length + 1 + (leading == null ? 0 : 1),
@@ -137,7 +139,7 @@ Widget buildBody(
                       }));
             } else {
               if (itemBuilder != null) return itemBuilder(dataList[index]);
-              return itemCard(
+              final card = itemCard(
                 dataList[index],
                 isHomeCard: isHomeCard,
                 isReply2Reply: isReply2Reply,
@@ -154,10 +156,20 @@ Widget buildBody(
                 onLike: commonController.onLike,
                 onPM: commonController.onPM,
               );
+              if (!isReply2Reply) return card;
+              // The origin reply stands alone; its replies form one
+              // connected group below it (#47).
+              return Builder(
+                  builder: (context) => ExpressiveListSegment(
+                        first: index <= 1,
+                        last: index == 0 || index == dataList.length - 1,
+                        color: Theme.of(context).colorScheme.onInverseSurface,
+                        child: card,
+                      ));
             }
           },
           separatorBuilder: (_, index) => isReply2Reply
-              ? const Divider(height: 1)
+              ? SizedBox(height: index == (leading == null ? 0 : 1) ? 8 : 2)
               : const SizedBox(height: 10),
         );
       }
@@ -182,7 +194,7 @@ Widget buildBody(
         }.contains(dataList[index].entityType),
         itemBuilder: (_, index) {
           if (itemBuilder != null) return itemBuilder(dataList[index]);
-          return itemCard(
+          final card = itemCard(
             dataList[index],
             isHomeCard: isHomeCard,
             uid: uid,
@@ -194,6 +206,23 @@ Widget buildBody(
             onLike: commonController.onLike,
             onPM: commonController.onPM,
           );
+          if (dataList[index].entityType == 'card' &&
+              const {
+                'imageCarouselCard_1',
+                'iconLinkGridCard',
+                'iconMiniScrollCard',
+                'iconMiniGridCard',
+                'imageSquareScrollCard',
+                'titleCard',
+                'iconScrollCard',
+                'imageTextScrollCard',
+              }.contains(dataList[index].entityTemplate)) {
+            return Offstage(
+              offstage: FeedNavigation.compactOf(context ?? Get.context!),
+              child: card,
+            );
+          }
+          return card;
         },
         footer: Builder(builder: (_) {
           if (!commonController.isEnd &&

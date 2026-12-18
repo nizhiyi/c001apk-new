@@ -14,6 +14,10 @@ import '../../utils/storage_util.dart';
 import '../../utils/token_util.dart';
 
 class NetworkRepo {
+  static Options get _backgroundRead => Options(
+      followRedirects: false,
+      extra: {'skipCaptcha': true, 'silentError': true});
+
   static void requireMessageMutation(Response response) {
     final data = readApiObject(response)['data'];
     final count = data is Map ? data['count'] : data;
@@ -128,6 +132,26 @@ class NetworkRepo {
         if (tag != null) 'tag': tag,
         if (id != null) 'id': id,
       },
+    );
+  }
+
+  /// Feed author pins or unpins one top-level reply. Mirrors the official
+  /// client: form-encoded POST, replyId+feedId to pin, feedId alone to unpin
+  /// (a feed holds at most one pinned reply).
+  static Future<Response> postReplyTop({
+    required String feedId,
+    dynamic replyId,
+  }) {
+    final pin = replyId != null;
+    return Request().post(
+      Api.getDataFromUrl(pin
+          ? '/v6/feed/addReplyTopToFeed'
+          : '/v6/feed/cancelReplyTopFromFeed'),
+      data: {
+        if (pin) 'replyId': '$replyId',
+        'feedId': feedId,
+      },
+      options: Options(contentType: Headers.formUrlEncodedContentType),
     );
   }
 
@@ -324,6 +348,7 @@ class NetworkRepo {
   }
 
   static Future<LoadingState> getSearch({
+    bool background = false,
     required String type,
     required String feedType,
     required String sort,
@@ -336,19 +361,21 @@ class NetworkRepo {
     required String? lastItem,
   }) async {
     return getListData(
-      () => Request().get(Api.getSearch, queryParameters: {
-        'type': type,
-        'feedType': feedType,
-        'sort': sort,
-        'searchValue': searchValue,
-        'isStrict': isStrict,
-        if (!pageType.isNullOrEmpty) 'pageType': pageType,
-        if (!pageParam.isNullOrEmpty) 'pageParam': pageParam,
-        'page': page,
-        if (!firstItem.isNullOrEmpty) 'firstItem': firstItem,
-        if (!lastItem.isNullOrEmpty) 'lastItem': lastItem,
-        'showAnonymous': -1,
-      }),
+      () => Request().get(Api.getSearch,
+          options: background ? _backgroundRead : null,
+          queryParameters: {
+            'type': type,
+            'feedType': feedType,
+            'sort': sort,
+            'searchValue': searchValue,
+            'isStrict': isStrict,
+            if (!pageType.isNullOrEmpty) 'pageType': pageType,
+            if (!pageParam.isNullOrEmpty) 'pageParam': pageParam,
+            'page': page,
+            if (!firstItem.isNullOrEmpty) 'firstItem': firstItem,
+            if (!lastItem.isNullOrEmpty) 'lastItem': lastItem,
+            'showAnonymous': -1,
+          }),
     );
   }
 
@@ -401,6 +428,7 @@ class NetworkRepo {
   }
 
   static Future<LoadingState> getFeedReply({
+    bool background = false,
     required String id,
     required String listType,
     required int page,
@@ -414,7 +442,9 @@ class NetworkRepo {
   }) async {
     return getListData(
       () => Request().get(Api.getFeedReply,
-          options: Options(extra: {'skipCaptcha': !verify}),
+          options: background
+              ? _backgroundRead
+              : Options(extra: {'skipCaptcha': !verify}),
           queryParameters: {
             'id': id,
             'listType': listType,
@@ -430,11 +460,13 @@ class NetworkRepo {
   }
 
   static Future<LoadingState> getDataFromUrl({
+    bool background = false,
     required String url,
     Map<String, dynamic>? data,
   }) async {
     return getData(
-      () => Request().get(Api.getDataFromUrl(url), queryParameters: data),
+      () => Request().get(Api.getDataFromUrl(url),
+          options: background ? _backgroundRead : null, queryParameters: data),
     );
   }
 
@@ -473,6 +505,7 @@ class NetworkRepo {
   }
 
   static Future<LoadingState> getDataList({
+    bool background = false,
     required String url,
     required String title,
     required String subTitle,
@@ -484,6 +517,7 @@ class NetworkRepo {
     return getListData(
       () => Request().get(
         Api.getDataList,
+        options: background ? _backgroundRead : null,
         queryParameters: {
           'url': url,
           'title': title,
